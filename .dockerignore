@@ -1,0 +1,6 @@
+.venv/
+data/raw/
+data/cache/
+data/exports/
+notebooks/
+.git/

@@ -1,0 +1,8 @@
+services:
+  app:
+    build: .
+    ports:
+      - "8501:8501"
+    volumes:
+      # keep downloaded sessions between restarts
+      - ./data/raw:/app/data/raw

@@ -2,7 +2,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from telemetry.compare import add_lap_distance, time_delta
+from telemetry.compare import add_lap_distance, lap_length, time_delta
 
 
 def constant_speed_lap(speed_kmh: float, duration: float) -> pd.DataFrame:
@@ -27,3 +27,8 @@ def test_time_delta_constant_speeds():
     assert delta["delta_s"].iloc[-1] == pytest.approx(-1)
     half = delta.loc[delta["distance_m"] == 500, "delta_s"].iloc[0]
     assert half == pytest.approx(-0.5)
+
+
+def test_lap_length_constant_speed():
+    # pinned to 0 and 36 s, so this should be the full 1000 m
+    assert lap_length(constant_speed_lap(100, 36), 36) == pytest.approx(1000)

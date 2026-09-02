@@ -1,77 +1,80 @@
-# motorsport-telemetry-platform
+# f1-telemetry-explorer
 
-Lap telemetry analysis for Formula 1 using public [OpenF1](https://openf1.org/) data.
-It loads a session, extracts car data for a single lap, and compares two drivers along the lap to show where time is gained and lost.
+Side project to get back into Python data work and learn what F1 telemetry actually looks like.
+It pulls public data from [OpenF1](https://openf1.org/) and compares the fastest laps of two drivers, so you can see where one of them gains time on the other.
 
-## Example: Norris vs Leclerc, Monza 2024 Qualifying
+![Norris vs Leclerc, Monza 2024 qualifying](reports/nor_vs_lec_monza_2024_q.png)
 
-Norris took pole by 0.134 s over Leclerc's best lap. Splitting the gap by track segment shows two opposite car characteristics:
+## Try it
 
-| Track segments | Time gained | By |
-|---|---|---|
-| Straights (main, Curva Grande, Serraglio, back straight) | 0.22 s | Leclerc |
-| Corners (Rettifilo, Roggia, Lesmo 1 & 2, Ascari, Parabolica) | 0.35 s | Norris |
+With Docker:
 
-Leclerc was faster on every straight and carried more top speed at every speed trap (350 vs 346 km/h), consistent with a lower-drag Ferrari setup.
-Norris was faster in every corner, especially through the Lesmo pair and Ascari, where downforce matters most.
-
-![Norris vs Leclerc telemetry comparison](reports/nor_vs_lec_monza_2024_q.png)
-
-Full analysis: [notebooks/02_compare_drivers.ipynb](notebooks/02_compare_drivers.ipynb)
-
-## How it works
-
-1. **Fetch** sessions, drivers, laps and car data from the OpenF1 REST API. Every response is cached as raw JSON in `data/raw/`, so each request hits the API only once.
-2. **Slice** the session's car data to a single lap using the lap's start time and duration.
-3. **Integrate** speed over time (trapezoid rule) to get distance along the lap, anchored to the lap start and end and scaled to the official track length.
-4. **Compare** two laps on a common 10 m distance grid. The time gap at each point is the difference between the two drivers' interpolated times.
-
-## Project structure
-
-```
-src/telemetry/
-  openf1.py     OpenF1 API client with local JSON cache
-  laps.py       session lookup, fastest lap, single-lap telemetry
-  compare.py    lap distance and time delta between two laps
-notebooks/
-  01_load_f1_session.ipynb    data exploration of one session and one lap
-  02_compare_drivers.ipynb    two-driver comparison
-tests/          pytest tests using synthetic data (no network)
-reports/        exported figures
+```bash
+docker compose up
 ```
 
-## Setup
+then open http://localhost:8501. You pick a season, Grand Prix, session and two drivers, and get speed, throttle, brake, gear and the running gap along the lap. Charts are interactive, you can zoom into a corner and hover to read values.
 
-Requires Python 3.12+.
+It opens on Monza 2024 qualifying. That session is in the repo (`data/demo/`), so it works offline. Anything else gets downloaded from OpenF1 the first time and cached in `data/raw/`.
+
+Without Docker (Python 3.12+):
 
 ```bash
 python3.12 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
+streamlit run app.py
 ```
 
-Run the tests:
+One thing to know: while an F1 session is live, OpenF1 locks the free API completely, old data too. If you get a 401, wait until the session ends.
 
-```bash
-pytest
+## What I found at Monza 2024
+
+Norris got pole by 0.134s over Leclerc's best lap. Splitting the gap by part of the track:
+
+- Leclerc was quicker on all four straights, about 0.22s in total, and faster on every speed trap (350 vs 346 km/h at the main one). Looks like the Ferrari ran less wing.
+- Norris was quicker in every corner, about 0.35s, most of it through Lesmo 1/2 and Ascari.
+
+So the McLaren made more in the corners than the Ferrari made on the straights. Details in [notebooks/02_compare_drivers.ipynb](notebooks/02_compare_drivers.ipynb).
+
+## How the comparison works
+
+OpenF1 gives car data at roughly 4 Hz with timestamps but no distance. I cut the session data down to the lap using the lap start time and duration, then integrate speed over time to get distance. Both laps are pinned to the start/finish line and scaled to the same length, so they can be compared point by point. The gap is just the difference in time to reach each point, every 10 m.
+
+Before scaling, the integrated distance comes out within 0.7% of the official Monza length (5,793 m), which was a nice sanity check.
+
+```
+app.py                  streamlit app
+src/telemetry/
+  openf1.py             api client + json cache
+  laps.py               sessions, fastest lap, telemetry for one lap
+  compare.py            lap distance and time gap
+  plots.py              plotly charts for the app
+notebooks/
+  01_load_f1_session    first look at the data
+  02_compare_drivers    the Monza analysis
+tests/                  pytest, fake data only, no network
 ```
 
-Run the notebooks:
-
-```bash
-jupyter notebook notebooks/
-```
-
-The free OpenF1 tier needs no API key, but during a live F1 session the whole API, including historical data, is restricted to paid users. Cached data in `data/raw/` keeps working at any time.
+Notebooks and tests need the dev dependencies: `pip install -r requirements-dev.txt`, then `pytest`.
 
 ## Limitations
 
-- OpenF1 car data is sampled at about 4 Hz, so braking points and minimum speeds are only accurate to a few tens of metres at racing speeds.
-- `brake` is an on/off signal, not brake pressure.
-- Integrated distance is within 0.7% of the official track length before scaling. In heavy braking zones the gap curve shows short spikes from aligning two 4 Hz traces; segment totals are reliable, single spikes are not.
+- 4 Hz isn't much. At 300 km/h that's ~20 m between samples, so exact braking points are a guess.
+- `brake` is just on/off, no pressure.
+- In heavy braking zones the gap line can spike for a moment because two low resolution traces don't line up perfectly. Totals over a sector or corner are fine, single spikes aren't.
 
-## Possible extensions
+## A few words from me
 
-- Store telemetry in PostgreSQL and expose comparisons through a small API.
-- Compare any two drivers or sessions from the command line.
-- Anomaly detection on telemetry channels with scikit-learn.
+I'm Panos, a software engineer. I built this in a few hours with the help of AI, purely for my own personal use and fun.
+If any of my friends, coders or not, want to contribute, feel free to open an issue or a PR.
+
+Btw, I'm working on 2 more motorsport projects in parallel on my PC, I'll push them soon.
+
+Cheers!
+
+## Ideas that I have for next
+
+- Store sessions in Postgres and put a small API in front.
+- Anomaly detection on the telemetry channels.
+- Overlay the lap on a track map using the location endpoint.
